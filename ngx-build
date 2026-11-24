@@ -15,6 +15,8 @@ my $no_debug = $ENV{NGX_BUILD_NO_DEBUG};
 my $cc_opts = $ENV{NGX_BUILD_CC_OPTS};
 my $ld_opts = $ENV{NGX_BUILD_LD_OPTS};
 my $extra_config_opts = $ENV{NGX_BUILD_EXTRA_CONFIG_OPTS};
+my @extra_patches = map { File::Spec->rel2abs($_) }
+                    split /:/, $ENV{NGX_BUILD_EXTRA_PATCHES} || '';
 my $build_asan = $ENV{NGX_BUILD_ASAN} ? "-fsanitize=address" : undef;
 
 my %opts;
@@ -644,6 +646,16 @@ sub apply_patches {
         # supress nginx memory leak warning
         chdir "nginx-$version" or die "cannot switch to nginx-$version\n";
         shell("patch -p1 < $or_patch_dir/nginx-$version-upstream_ssl_session_cleanup.patch");
+        chdir ".." or die "cannot switch to ..\n";
+    }
+
+    if (@extra_patches) {
+        chdir "nginx-$version" or die "cannot switch to nginx-$version\n";
+        for my $file (@extra_patches) {
+            warn "patch -p1 -i $file\n";
+            system("patch", "-p1", "-i", $file) == 0 or
+                die "failed to apply extra patch $file\n";
+        }
         chdir ".." or die "cannot switch to ..\n";
     }
 }
