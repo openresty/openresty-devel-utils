@@ -2,11 +2,39 @@
 
 DIR=${1:-$PWD}
 
-cd $DIR
+cd -- "$DIR" || exit 2
+
+status=0
+
+check_pattern() {
+    ack "$@"
+    case $? in
+        0) if [ "$status" -eq 0 ]; then status=1; fi ;;
+        1) ;;
+        *) status=2 ;;
+    esac
+}
+
+check_output() {
+    local output result
+
+    output=$("$@")
+    result=$?
+    if [ -n "$output" ]; then
+        printf '%s\n' "$output"
+        if [ "$status" -eq 0 ]; then
+            status=1
+        fi
+    fi
+
+    if [ "$result" -ne 0 ]; then
+        status=2
+    fi
+}
 
 README_FILE=(README.*)
 
-if [ -f $README_FILE ]; then
+if [ -f "$README_FILE" ]; then
     #wiki_file=`perl -e 'print glob "doc/*.wiki"'`
     #if [ -n "$wiki_file" -a  -f "$wiki_file" ]; then
     #    echo "Generating $README_FILE"
@@ -15,8 +43,8 @@ if [ -f $README_FILE ]; then
     #    #pod2text /tmp/a.pod > README || exit 1
     #fi
 
-    grep -Pzo '(?<=This document describes).*(?:-nginx-module|ngx_\w+)\s*\[v\d+\.\d[^\s\]]*' $README_FILE \
-        | tr '\n' ' ' \
+    grep -Pzo '(?<=This document describes).*(?:-nginx-module|ngx_\w+)\s*\[v\d+\.\d[^\s\]]*' "$README_FILE" \
+        | tr '\000\n' '  ' \
         | ack '(\w+).*?\[v(\S+)' --output '$1 $2'
 fi
 
@@ -28,28 +56,29 @@ if [ -d src ]; then
         find_opts=`awk '{printf("! -name %s ", $1)}' .ngx-releng.ignore`
     fi
 
-    cfiles=`find -L src -name 'ngx_*.[ch]' $find_opts`
-    hfiles=`find -L src -name 'ngx_*.h' $find_opts`
+    cfiles=`find -L src -name 'ngx_*.[ch]' $find_opts` || status=2
+    hfiles=`find -L src -name 'ngx_*.h' $find_opts` || status=2
 
     #ack '/\*  +' src /dev/null && exit 1
-    ack '(?<=\#define)\s*DDEBUG\s*[1-9]' src /dev/null
-    ack '\(\);' $hfiles /dev/null
-    ack '^\w+[^()]*?\*\s\w+' $hfiles /dev/null
-    ack '.{81}' $cfiles $hfiles /dev/null
-    ack '[ \t]+$' $cfiles $hfiles /dev/null
-    ack '(?<!:)//' $cfiles /dev/null
-    ack '^\s*?\t\s*\S' $cfiles /dev/null
-    ack '^static .*?\(\);' $cfiles /dev/null
-    ack '^[a-zA-Z]\w+\(\)$' $cfiles /dev/null
-    ack '_log_error\(NGX_[^L]' $cfiles /dev/null
-    ack '^static [^()]*?\*\s\w+' $cfiles /dev/null
-    ack '^\s*if\s*\([^()]+\)\s*$' $cfiles /dev/null
-    ack 'if \( |if \(! |if \(.*? \)' $cfiles /dev/null
-    ack '\b(?:if|for|while|switch)\(|\bdo\{' $cfiles /dev/null
+    check_pattern '(?<=\#define)\s*DDEBUG\s*[1-9]' src /dev/null
+    check_pattern '\(\);' $hfiles /dev/null
+    check_pattern '^\w+[^()]*?\*\s\w+' $hfiles /dev/null
+    check_pattern '.{81}' $cfiles $hfiles /dev/null
+    check_pattern '[ \t]+$' $cfiles $hfiles /dev/null
+    check_pattern '(?<!:)//' $cfiles /dev/null
+    check_pattern '^\s*?\t\s*\S' $cfiles /dev/null
+    check_pattern '^static .*?\(\);' $cfiles /dev/null
+    check_pattern '^[a-zA-Z]\w+\(\)$' $cfiles /dev/null
+    check_pattern '_log_error\(NGX_[^L]' $cfiles /dev/null
+    check_pattern '^static [^()]*?\*\s\w+' $cfiles /dev/null
+    check_pattern '^\s*if\s*\([^()]+\)\s*$' $cfiles /dev/null
+    check_pattern 'if \( |if \(! |if \(.*? \)' $cfiles /dev/null
+    check_pattern '\b(?:if|for|while|switch)\(|\bdo\{' $cfiles /dev/null
     ack '^\#\s*define\s+ngx_[a-z]+_\w+?_version\s+\d+' $cfiles /dev/null
-    ack '\t' $cfiles $hfiles /dev/null
+    if [ "$?" -gt 1 ]; then status=2; fi
+    check_pattern '\t' $cfiles $hfiles /dev/null
 
-    perl -e 'use strict; use warnings;
+    check_output perl -e 'use strict; use warnings;
         for my $fname (@ARGV) {
             my $func;
             open my $in, $fname or die $!;
@@ -81,7 +110,7 @@ if [ -d src ]; then
             close $in;
         }' $cfiles
 
-    perl -e 'use strict; use warnings;
+    check_output perl -e 'use strict; use warnings;
         for my $fname (@ARGV) {
             my $seen;
             open my $in, $fname or die $!;
@@ -102,7 +131,7 @@ if [ -d src ]; then
             close $in;
         }' $cfiles
 
-    perl -e 'use strict; use warnings;
+    check_output perl -e 'use strict; use warnings;
         my $seen = 0;
         my $saved;
         my $indent;
@@ -164,7 +193,7 @@ if [ -d src ]; then
             close $in;
         }' $cfiles
 
-    perl -e 'use strict; use warnings;
+    check_output perl -e 'use strict; use warnings;
         for my $fname (@ARGV) {
             my $seen;
             open my $in, $fname or die $!;
@@ -184,7 +213,7 @@ if [ -d src ]; then
             close $in;
         }' $cfiles
 
-    perl -e 'use strict; use warnings;
+    check_output perl -e 'use strict; use warnings;
         for my $fname (@ARGV) {
             my $seen;
             open my $in, $fname or die $!;
@@ -206,7 +235,7 @@ if [ -d src ]; then
             close $in;
         }' $cfiles
 
-    perl -e '
+    check_output perl -e '
         use strict; use warnings;
         my $line_cont;
         for my $fname (@ARGV) {
@@ -234,16 +263,18 @@ if [ -d src ]; then
             close $in;
         }' $cfiles
 
-    ngx-style.pl $cfiles
+    check_output ngx-style.pl $cfiles
 fi
 
-if [ -d src ]; then
+if [ -d t ]; then
     echo "Checking tests in $PWD/t"
 
-    tfiles=`find -L t -name '*.t'`
+    tfiles=`find -L t -name '*.t'` || status=2
 
-    ack -l '\r\n' $tfiles /dev/null
-    ack '=== TEST \d+\s+' $tfiles /dev/null
-    ack '\--- *(?:ONLY|LAST)' $tfiles /dev/null
-    ack '^\s*plan\s+tests\s*=>.*?repeat_each\(\d+\)' $tfiles /dev/null
+    check_pattern -l '\r\n' $tfiles /dev/null
+    check_pattern '=== TEST \d+\s+' $tfiles /dev/null
+    check_pattern '\--- *(?:ONLY|LAST)' $tfiles /dev/null
+    check_pattern '^\s*plan\s+tests\s*=>.*?repeat_each\(\d+\)' $tfiles /dev/null
 fi
+
+exit "$status"
