@@ -633,7 +633,8 @@ sub apply_patches {
         for my $cve (qw/42945 9256 42533-1 42533-2 42533-3 42533-4 42533-5
                         15176 93479 95101 97629 97205
                         123634 123007 121810 123633 118899 113425
-                        125283 120967 123640/)
+                        125283 120967 123640
+                        132779 137663 141128 141132 141133 141135 141138/)
         {
             warn "applying the patch for NGINX security vulnerability (CVE-2026-$cve)\n";
             shell("patch -p1 < $or_patch_dir/nginx-$version-CVE-2026-$cve.patch");
